@@ -362,7 +362,7 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
                     final Date predictedTime = parseJsonTime(c, baseDate, stbStop.optString("dTimeR", null));
 
                     final int dProdX = stbStop.optInt("dProdX", -1);
-                    final Line line = dProdX != -1 ? lines.get(dProdX) : null;
+                    final Line line = dProdX != -1 ? resolveReference(lines, dProdX, "prodL") : null;
 
                     final Location location = parseLoc(locList, stbStop.getInt("locX"), null, crdSysList);
                     checkState(location.type == LocationType.STATION);
@@ -390,7 +390,7 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
                     if (remList != null) {
                         for (int iRem = 0; iRem < remList.length(); iRem++) {
                             final JSONObject rem = remList.getJSONObject(iRem);
-                            final String[] remark = remarks.get(rem.getInt("remX"));
+                            final String[] remark = resolveReference(remarks, rem.getInt("remX"), "remL");
                             if ("l?".equals(remark[0]))
                                 message = remark[1];
                         }
@@ -662,7 +662,7 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
                     final Trip.Leg leg;
                     if (SECTION_TYPE_JOURNEY.equals(secType) || SECTION_TYPE_TELE_TAXI.equals(secType)) {
                         final JSONObject jny = sec.getJSONObject("jny");
-                        final Line line = lines.get(jny.getInt("prodX"));
+                        final Line line = resolveReference(lines, jny.getInt("prodX"), "prodL");
                         final String dirTxt = jny.optString("dirTxt", null);
 
                         final Location destination;
@@ -691,16 +691,14 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
                         final JSONObject polyG = jny.optJSONObject("polyG");
                         if (polyG != null) {
                             final int crdSysX = polyG.optInt("crdSysX", -1);
-                            if (crdSysX != -1) {
-                                final String crdSysType = crdSysList.getJSONObject(crdSysX).getString("type");
-                                if (!"WGS84".equals(crdSysType))
-                                    throw new RuntimeException("unknown type: " + crdSysType);
-                            }
+                            if (crdSysX != -1)
+                                checkCoordinateSystem(crdSysList, crdSysX);
                             final JSONArray polyXList = polyG.getJSONArray("polyXL");
                             path = new LinkedList<>();
                             final int polyXListLen = polyXList.length();
                             for (int i = 0; i < polyXListLen; i++) {
-                                final String encodedPolyline = encodedPolylines.get(polyXList.getInt(i));
+                                final String encodedPolyline =
+                                        resolveReference(encodedPolylines, polyXList.getInt(i), "polyL");
                                 path.addAll(PolylineFormat.decode(encodedPolyline));
                             }
                         } else {
@@ -712,7 +710,7 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
                         if (remList != null) {
                             for (int iRem = 0; iRem < remList.length(); iRem++) {
                                 final JSONObject rem = remList.getJSONObject(iRem);
-                                final String[] remark = remarks.get(rem.getInt("remX"));
+                                final String[] remark = resolveReference(remarks, rem.getInt("remX"), "remL");
                                 if ("l?".equals(remark[0]))
                                     message = remark[1];
                             }
@@ -971,6 +969,22 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
                 plannedDeparturePosition, predictedDeparturePosition, departureCancelled);
     }
 
+    private static <T> T resolveReference(@Nullable final List<T> list, final int index, final String listName)
+            throws JSONException {
+        if (list == null || index < 0 || index >= list.size())
+            throw new JSONException("invalid " + listName + " reference: " + index);
+        return list.get(index);
+    }
+
+    private static void checkCoordinateSystem(@Nullable final JSONArray crdSysList, final int crdSysX)
+            throws JSONException {
+        if (crdSysList == null)
+            throw new JSONException("invalid crdSysL reference: " + crdSysX);
+        final String crdSysType = crdSysList.getJSONObject(crdSysX).getString("type");
+        if (!"WGS84".equals(crdSysType))
+            throw new JSONException("unknown type: " + crdSysType);
+    }
+
     private List<String[]> parseRemList(final JSONArray remList) throws JSONException {
         if (remList == null)
             return null;
@@ -1075,11 +1089,8 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
         final JSONObject crd = loc.optJSONObject("crd");
         if (crd != null) {
             final int crdSysX = loc.optInt("crdSysX", -1);
-            if (crdSysX != -1) {
-                final String crdSysType = crdSysList.getJSONObject(crdSysX).getString("type");
-                if (!"WGS84".equals(crdSysType))
-                    throw new RuntimeException("unknown type: " + crdSysType);
-            }
+            if (crdSysX != -1)
+                checkCoordinateSystem(crdSysList, crdSysX);
             coord = Point.from1E6(crd.getInt("y"), crd.getInt("x"));
         } else {
             coord = null;
@@ -1115,9 +1126,9 @@ public abstract class AbstractHafasClientInterfaceProvider extends AbstractHafas
             final String nameS = prod.optString("nameS", null);
             final String number = prod.optString("number", null);
             final int icoIndex = prod.getInt("icoX");
-            final Style style = styles.get(icoIndex);
+            final Style style = resolveReference(styles, icoIndex, "icoL");
             final int oprIndex = prod.optInt("oprX", -1);
-            final String operator = oprIndex != -1 ? operators.get(oprIndex) : null;
+            final String operator = oprIndex != -1 ? resolveReference(operators, oprIndex, "opL") : null;
             final int cls = prod.optInt("cls", -1);
             final JSONObject prodCtx = prod.optJSONObject("prodCtx");
             final String id = prodCtx != null ? prodCtx.optString("lineId", null) : null;
